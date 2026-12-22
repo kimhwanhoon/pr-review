@@ -1,0 +1,83 @@
+import Foundation
+import Observation
+
+/// Where records live. Everything the app keeps goes through this, one JSON document per id, so a database only has to
+/// implement these three calls and take the place of `Folder` in `Store.shared`.
+protocol Storage: Sendable {
+    func all(_ shelf: Shelf) async throws -> [Data]
+    func put(_ record: Data, _ shelf: Shelf, id: String) async throws
+    func remove(_ shelf: Shelf, id: String) async throws
+}
+
+enum Shelf: String { case reviews, drafts, chats, notes, memos }
+
+struct Folder: Storage {
+    let url: URL
+
+    func all(_ shelf: Shelf) throws -> [Data] {
+        try FileManager.default.contentsOfDirectory(at: place(shelf), includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "json" }.map { try Data(contentsOf: $0) }
+    }
+    func put(_ record: Data, _ shelf: Shelf, id: String) throws { try record.write(to: file(shelf, id), options: .atomic) }
+    func remove(_ shelf: Shelf, id: String) throws { try FileManager.default.trashItem(at: file(shelf, id), resultingItemURL: nil) }
+
+    private func place(_ shelf: Shelf) throws -> URL {
+        let folder = url.appending(path: shelf.rawValue)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+    private func file(_ shelf: Shelf, _ id: String) throws -> URL {
+        try place(shelf).appending(path: id.replacingOccurrences(of: "/", with: "__") + ".json")
+    }
+}
+
+@MainActor @Observable final class Store {
+    static let folder = URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier!)
+    static let shared = Store(Folder(url: folder))
+
+    private(set) var problem: String?
+    @ObservationIgnored private let storage: any Storage
+    @ObservationIgnored private var last: Task<String?, Never>?
+
+    init(_ storage: any Storage) { self.storage = storage }
+
+    func load<T: Decodable>(_ shelf: Shelf) async -> [T] {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        do {
+            return try await storage.all(shelf).compactMap {
+                do { return try decoder.decode(T.self, from: $0) } catch { NSLog("skipped a record in %@: %@", shelf.rawValue, "\(error)"); return nil }
+            }
+        } catch { problem = error.localizedDescription; return [] }
+    }
+
+    func save(_ value: some Encodable, _ shelf: Shelf, id: String) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes]
+        encoder.dateEncodingStrategy = .iso8601
+        do {
+            let data = try encoder.encode(value)
+            inOrder { try await $0.put(data, shelf, id: id) }
+        } catch { problem = error.localizedDescription }
+    }
+
+    func remove(_ shelf: Shelf, id: String) { inOrder { try await $0.remove(shelf, id: id) } }
+
+    /// Waits for every write so far, but not forever; called before the app quits.
+    func flush() {
+        let done = DispatchSemaphore(value: 0)
+        Task.detached { [last] in _ = await last?.value; done.signal() }
+        _ = done.wait(timeout: .now() + 5)
+    }
+
+    /// One write after the other, so that an older one never lands on top of a newer one.
+    /// shortcut: every keystroke in a note is a write, put them together once a write goes over a network
+    private func inOrder(_ write: @escaping @Sendable (any Storage) async throws -> Void) {
+        let task = Task.detached { [last, storage] () -> String? in  // off the main thread, so that flush can block it
+            _ = await last?.value
+            do { try await write(storage); return nil } catch { return error.localizedDescription }
+        }
+        last = task
+        Task { problem = await task.value }
+    }
+}

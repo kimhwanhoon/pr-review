@@ -1,0 +1,20 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      # Runs the engine's tests, checks that every text is translated, and builds the app.
+      - run: scripts/build.sh build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PR Review
+          path: build
+          if-no-files-found: error
