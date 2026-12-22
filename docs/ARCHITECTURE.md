@@ -52,7 +52,8 @@ The line number an agent reports can be off by a few. Every finding must include
 
 A pull request is untrusted input, and it may contain text addressed to the agent.
 
-- Claude Code runs with `--restricted` and four tools; Codex runs in its read-only sandbox.
+- Claude Code runs with `--restricted` and four tools: Read, Grep, Glob and Bash. Bash is there for `git log` and the like; a command that writes, uses the network or leaves the checkout needs an approval, and nobody is there to give it.
+- Codex runs in its read-only sandbox.
 - The agent's environment is built from scratch and never contains the GitHub token.
 - Repositories are cloned with `core.symlinks=false`, so a PR cannot plant a link that leads out of the checkout.
 - What the agent returns is data. Every write to GitHub is made by the engine, and `@names` are defused so that a review does not notify strangers.
