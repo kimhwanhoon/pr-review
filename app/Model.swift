@@ -289,7 +289,11 @@ extension Event {
             keep(review)
             posted = true
         }
-        if !posted { keep(draft) } else {
+        if !posted {
+            var kept = draft
+            kept.failed = problem
+            keep(kept)
+        } else {
             for f in draft.kept { if let before = f.before { Study.shared.reworded(Subject(repo: draft.repo, pr: draft.pr, sha: draft.sha, base: draft.base, title: draft.title, path: f.path, line: f.line, text: before), f.body) } }
             if drafts.removeValue(forKey: draft.key) != nil { Store.shared.remove(.drafts, id: draft.key) }
         }
@@ -352,6 +356,15 @@ extension Event {
         (self.tools, self.accounts) = (tools, accounts)
         // Settled once, so that a later `gh auth switch` does not make reviews come from someone else.
         if (UserDefaults.standard.string(forKey: Setting.account) ?? "").isEmpty, let active = accounts.first { UserDefaults.standard.set(active, forKey: Setting.account) }
+    }
+
+    /// nil when it worked. Reviews go on under the next account, which the user was told before.
+    func signOut(_ program: String, _ account: String) async -> String? {
+        let event = await command(["logout", program] + (account.isEmpty ? [] : [account]))
+        guard event.kind == "done" else { return event.text }
+        if program == "gh" { UserDefaults.standard.set(accounts.first { $0 != account } ?? "", forKey: Setting.account) }
+        await check()
+        return nil
     }
 
     func loadLimits() async { limits = await command(["limits"]).limits ?? limits ?? [] }
@@ -453,6 +466,16 @@ func parsePR(_ text: String) -> (repo: String?, pr: Int)? {
     if let m = text.wholeMatch(of: #/\s*([\w.-]+/[\w.-]+)#(\d+)\s*/#), let pr = Int(m.2) { return (String(m.1), pr) }
     guard let pr = Int(text.trimmingCharacters(in: CharacterSet(charactersIn: "# \n"))), pr > 0 else { return nil }
     return (nil, pr)
+}
+
+/// Runs a command in a new Terminal window: signing in and installing ask questions there. nil when it was opened.
+@MainActor func inTerminal(_ line: String) -> String? {
+    let script = FileManager.default.temporaryDirectory.appending(path: "PR Review.command")
+    do {
+        try Data("#!/bin/zsh -il\nexport PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\n\(line)\n".utf8).write(to: script)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: script.path)
+    } catch { return error.localizedDescription }
+    return NSWorkspace.shared.open(script) ? nil : String(localized: "터미널을 열지 못했습니다.")
 }
 
 @MainActor func relaunch() {

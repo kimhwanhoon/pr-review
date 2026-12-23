@@ -9,10 +9,13 @@ into="$(cd "$into" && pwd)"
 (cd engine && /usr/bin/python3 -B -m unittest -q test_review)
 /usr/bin/python3 -B scripts/strings.py
 app="$(mktemp -d)/PR Review.app"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/"{ko,en}.lproj
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/ko.lproj"
 swiftc ${OPTIMIZE--O} -parse-as-library -target arm64-apple-macosx26.0 app/*.swift -o "$app/Contents/MacOS/PRReview"
-cp engine/review.py app/AppIcon.icns "$app/Contents/Resources/"
-cp app/en.strings "$app/Contents/Resources/en.lproj/Localizable.strings"
+cp engine/{review.py,texts.json} app/AppIcon.icns "$app/Contents/Resources/"
+for texts in app/*.strings; do
+  mkdir "$app/Contents/Resources/$(basename "$texts" .strings).lproj"
+  cp "$texts" "$app/Contents/Resources/$(basename "$texts" .strings).lproj/Localizable.strings"
+done
 # The source is Korean, so Korean is every key itself. Written out, or a Korean Mac would get the development language: English.
 sed -E 's/^("([^"\\]|\\.)*") = .*/\1 = \1;/' app/en.strings > "$app/Contents/Resources/ko.lproj/Localizable.strings"
 cat > "$app/Contents/Info.plist" <<P

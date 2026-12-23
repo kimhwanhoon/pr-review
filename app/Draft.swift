@@ -16,6 +16,7 @@ struct Draft: Codable, Identifiable {
     }
     let id: String, repo: String, pr: Int, title: String, author: String, mine: Bool, assignees: [String], at: Int, url: URL, sha: String
     let base: String?, level: String?, files: Int?, lines: Int?, seconds: Int?, usage: Usage?, header: String
+    var failed: String?  // why it could not be posted
     var summary: String, findings: [Finding], threads: [Earlier]
 
     var key: String { "\(repo)#\(pr)" }
@@ -34,7 +35,7 @@ struct DraftPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 30) {
                 Header(title: draft.title, author: draft.author) {
-                    Text("아직 게시하지 않았습니다. 뺄 것은 빼고, 고칠 것은 고친 다음 게시하세요.").font(.title3).foregroundStyle(.secondary)
+                    Text(draft.failed == nil ? "아직 게시하지 않았습니다. 뺄 것은 빼고, 고칠 것은 고친 다음 게시하세요." : "GitHub에 게시하지 못해 초안으로 남겨 두었습니다. ‘게시’를 누르면 다시 시도합니다.").font(.title3).foregroundStyle(.secondary)
                 }
                 notices
                 if !draft.header.isEmpty { summary }
@@ -60,7 +61,9 @@ struct DraftPage: View {
     }
 
     @ViewBuilder private var notices: some View {
-        if let problem = model.problems[draft.key] {
+        if let problem = draft.failed {
+            Notice(symbol: "exclamationmark.triangle.fill", color: .important, text: problem) { EmptyView() }
+        } else if let problem = model.problems[draft.key] {
             Notice(symbol: "exclamationmark.triangle.fill", color: .important, text: problem) { Button("닫기") { model.dismissProblem(draft.key) } }
         }
         if let now = model.current[draft.key], now.state != "OPEN" {

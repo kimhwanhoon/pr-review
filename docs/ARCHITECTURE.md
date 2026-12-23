@@ -1,6 +1,6 @@
 # How it works
 
-Two programs, one direction of trust. The Mac app shows, stores and schedules. The engine, one Python file without dependencies, talks to GitHub and to the coding agent. The agent only reads.
+Two programs, one direction of trust. The Mac app shows, stores and schedules. The engine, one Python file and its texts, without dependencies, talks to GitHub and to the coding agent. The agent only reads.
 
 ```mermaid
 flowchart LR
@@ -70,11 +70,13 @@ Two reviews of one repository cannot share a checkout. The first one uses the cl
 
 ### Records behind three functions
 
-Everything the app keeps goes through `Storage` in [`Store.swift`](../app/Store.swift): `all`, `put` and `remove`, one JSON document per id. Today that is a folder. A database would replace one type.
+Everything the app keeps goes through `Storage` in [`Store.swift`](../app/Store.swift): `all`, `put` and `remove`, one JSON document per id. Today that is a folder, on this Mac or in iCloud Drive. A database would replace one type.
 
-### Two languages, checked by the build
+CloudKit needs a paid developer account, so iCloud is used as what it also is: a folder that syncs. Moving there copies everything first and only then puts the old folder in the Trash. Moving back leaves the copy in iCloud, because another Mac may be using it. If a record exists on both sides, the newer one stays.
 
-Korean is the source language and the key. [`strings.py`](../scripts/strings.py) asks the Swift compiler for every text the app looks up, and the build fails if one has no English, if a translation is unused, or if placeholders differ.
+### Six languages, checked by the build
+
+Korean is the source language and the key. [`strings.py`](../scripts/strings.py) asks the Swift compiler for every text the app looks up, and the build fails if one is missing in any language, if a translation is unused, or if placeholders differ. The engine's messages and the few words it adds to a review are in [`texts.json`](../engine/texts.json), and its tests check the same.
 
 ## The engine's protocol
 
@@ -88,6 +90,7 @@ The app starts the engine once per task and reads JSON events from its output. A
 | `inbox`, `repos` | review requests, repositories | `inbox`, `repos` |
 | `ask`, `note` | talk about a finding, turn the talk into a note | `text`, `answer`, `note` |
 | `check`, `test`, `limits` | installed tools, a test question, plan usage | `check`, `limits` |
+| `logout <gh\|claude\|codex> [account]` | sign out of a tool on this Mac | |
 | `update`, `install` | find and install a newer release | `update` |
 
 You can use it without the app. This prints a draft and posts nothing:

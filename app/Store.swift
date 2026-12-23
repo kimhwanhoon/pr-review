@@ -9,7 +9,7 @@ protocol Storage: Sendable {
     func remove(_ shelf: Shelf, id: String) async throws
 }
 
-enum Shelf: String { case reviews, drafts, chats, notes, memos }
+enum Shelf: String, CaseIterable { case reviews, drafts, chats, notes, memos }
 
 struct Folder: Storage {
     let url: URL
@@ -32,7 +32,11 @@ struct Folder: Storage {
 }
 
 @MainActor @Observable final class Store {
-    static let folder = URL.applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier!)
+    static let folder = place(cloud: UserDefaults.standard.bool(forKey: Setting.cloud))
+    static var hasCloud: Bool { FileManager.default.fileExists(atPath: iCloudDrive.path) }
+    /// An ordinary folder that macOS keeps in sync. iCloud's own interfaces need a paid developer account.
+    private static let iCloudDrive = URL.libraryDirectory.appending(path: "Mobile Documents/com~apple~CloudDocs")
+    private static func place(cloud: Bool) -> URL { cloud ? iCloudDrive.appending(path: "PR Review") : .applicationSupportDirectory.appending(path: Bundle.main.bundleIdentifier!) }
     static let shared = Store(Folder(url: folder))
 
     private(set) var problem: String?
@@ -62,6 +66,27 @@ struct Folder: Storage {
     }
 
     func remove(_ shelf: Shelf, id: String) { inOrder { try await $0.remove(shelf, id: id) } }
+
+    /// Copies every record to the other place, used from the next start on. The newer one stays where both have it. nil when it worked.
+    func move(toCloud: Bool) -> String? {
+        Study.shared.stopAll()
+        flush()
+        let files = FileManager.default, to = Self.place(cloud: toCloud), time = { (url: URL) in try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        do {
+            for shelf in Shelf.allCases.map(\.rawValue) where files.fileExists(atPath: Self.folder.appending(path: shelf).path) {
+                try files.createDirectory(at: to.appending(path: shelf), withIntermediateDirectories: true)
+                for from in try files.contentsOfDirectory(at: Self.folder.appending(path: shelf), includingPropertiesForKeys: nil) where from.pathExtension == "json" {
+                    let copy = to.appending(path: "\(shelf)/\(from.lastPathComponent)")
+                    if let there = time(copy), let here = time(from), there >= here { continue }
+                    try Data(contentsOf: from).write(to: copy, options: .atomic)
+                }
+            }
+        } catch { return error.localizedDescription }
+        UserDefaults.standard.set(toCloud, forKey: Setting.cloud)
+        // Not the other way round: another Mac may still use what is in iCloud Drive.
+        if toCloud { for shelf in Shelf.allCases { try? files.trashItem(at: Self.folder.appending(path: shelf.rawValue), resultingItemURL: nil) } }
+        return nil
+    }
 
     /// Waits for every write so far, but not forever; called before the app quits.
     func flush() {

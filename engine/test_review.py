@@ -1,4 +1,4 @@
-import json, tempfile, threading, time, unittest
+import json, re, tempfile, threading, time, unittest
 from pathlib import Path
 from unittest import mock
 import review as r
@@ -6,6 +6,21 @@ import review as r
 
 def finding(**k):
     return {"path": "a.ts", "line": 1, "code": "", "severity": "important", "body": "b", "failure_scenario": "", "duplicate_of": "", **k}
+
+
+class Texts(unittest.TestCase):
+    def test_every_language_has_every_text(self):
+        source, languages = Path(r.__file__).read_text(), set(r.LANGUAGES) - {"en"}
+        self.assertEqual(set(re.findall(r'\btr\("(.*?)"', source)) - set(r.TEXTS["messages"]), set())
+        for text, translated in r.TEXTS["messages"].items():
+            self.assertIn(f'"{text}"', source)
+            self.assertEqual({k: v.count("{}") for k, v in translated.items()}, dict.fromkeys(languages, text.count("{}")), text)
+        shape = lambda language: {k: v.count("{}") for k, v in r.TEXTS["posted"][language].items()}
+        for language in languages:
+            self.assertEqual(shape(language), shape("en"), language)
+            for k in ("important", "pre_existing"):  # what is posted can be read back in every language
+                posted = {"comments": {"nodes": [{"body": f"{r.MARK}\n**{r.TEXTS['posted'][language][k]}**{r.TEXTS['posted'][language]['near'].format(3)} — why"}]}}
+                self.assertEqual(r.problem_of(posted), "why", language)
 
 
 class Placement(unittest.TestCase):

@@ -9,6 +9,7 @@
   review.py ask | note                      answer a question about a review, or turn the talk into a study note;
                                             the request is JSON on stdin (see `talk`)
   review.py check                           which programs and accounts are there
+  review.py logout gh <account> | claude | codex
   review.py limits                          how much of the subscriptions is used up
   review.py update <version>                is there a release newer than <version>?
   review.py install <version> <app>         put that release in the place of <app>
@@ -38,7 +39,8 @@ NAME = {"claude": "Claude", "codex": "Codex"}[AGENT]
 MODELS = {"claude": "opus", "codex": "gpt-6.2-sol"}
 MODEL = SETTINGS["model"] or MODELS[AGENT]
 SECRETS = {"claude": ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"), "codex": ("CODEX_API_KEY",)}[AGENT]
-LANGUAGES = {"ko": "Korean", "en": "English"}
+TEXTS = json.loads(Path(__file__).with_name("texts.json").read_text())  # everything a person reads, in every language
+LANGUAGES = TEXTS["languages"]
 MINUTES = {"low": 5, "medium": 10, "high": 15, "xhigh": 30}
 NOT_COUNTED = re.compile(r"\.(lock|lockb|lockfile|snap)$|(^|/)(pnpm-lock\.yaml|package-lock\.json|npm-shrinkwrap\.json|packages\.lock\.json|go\.sum|Package\.resolved)$"
                          r"|(^|/)generated/|\.min\.")
@@ -65,23 +67,12 @@ class Stop(Exception):
     """A failure with a message meant for the user."""
 
 
-def tr(ko, en):
-    return ko if SETTINGS["language"] == "ko" else en
+def tr(text, *args):
+    return TEXTS["messages"][text].get(SETTINGS["language"], text).format(*args)
 
 
 # What is posted around the findings. The first label of a reply doubles as its marker, see update_threads.
-POSTED = {
-    "en": {"first": "Automated review by {}", "again": "Automated re-review by {}", "about": "level: {} · {} files, {} lines · {}",
-           "rewritten": " · history was rewritten, so this covers the whole PR", "none": "No new findings.",
-           "important": "important", "pre_existing": "pre-existing", "nits": "Nits", "outside": "In files this PR does not change",
-           "near": " (about line {}, which this PR does not change)", "scenario": "Failure scenario", "findings": "Findings",
-           "fixed": "Fixed", "still_open": "Still open"},
-    "ko": {"first": "{} 자동 리뷰", "again": "{} 자동 재리뷰", "about": "강도: {} · 파일 {}개, {}줄 · {}",
-           "rewritten": " · 커밋 기록이 다시 쓰여 PR 전체를 봤습니다", "none": "새 지적이 없습니다.",
-           "important": "중요", "pre_existing": "원래 있던 버그", "nits": "가벼운 지적", "outside": "이 PR이 바꾸지 않은 파일",
-           "near": " ({}번 줄에 대한 지적이며, 이 PR이 바꾸지 않은 줄입니다)", "scenario": "문제가 되는 상황", "findings": "지적",
-           "fixed": "해결됨", "still_open": "아직 남음"},
-}[SETTINGS["comments"]]
+POSTED = TEXTS["posted"][SETTINGS["comments"]]
 WRITE = f"Write all output in {LANGUAGES[SETTINGS['comments']]}, and keep code and identifiers as they are."
 
 def emit(kind, **data):
@@ -94,13 +85,13 @@ def sh(args, env, cwd=None, stdin=None, ok=(0,)):
     p = subprocess.run([str(a) for a in args], env=env, cwd=cwd, capture_output=True, text=True, errors="replace",
                        **({"input": stdin} if stdin is not None else {"stdin": subprocess.DEVNULL}))
     if p.returncode not in ok:
-        raise Stop(f"{' '.join(map(str, args[:4]))} {tr('실패', 'failed')}: {(p.stderr + p.stdout).strip()[-800:]}")
+        raise Stop(tr("{} failed: {}", " ".join(map(str, args[:4])), (p.stderr + p.stdout).strip()[-800:]))
     return p
 
 
 def need(program, env):
     if not shutil.which(program, path=env["PATH"]):
-        raise Stop(tr(f"{program} 이(가) 설치되어 있지 않습니다.", f"{program} is not installed."))
+        raise Stop(tr("{} is not installed.", program))
 
 
 @functools.lru_cache(None)
@@ -162,8 +153,7 @@ def clone(env, repo):
     with lock(f"{repo}@", wait=True):
         if d.exists():
             return d
-        emit("stage", name="fetch", note=tr("이 레포는 처음이라 통째로 받습니다. 다음부터는 빠릅니다.",
-                                              "First time with this repository, so all of it is downloaded. Later reviews start faster."))
+        emit("stage", name="fetch", note=tr("First time with this repository, so all of it is downloaded. Later reviews start faster."))
         tmp = d.with_name(d.name + ".tmp")
         shutil.rmtree(tmp, ignore_errors=True)
         tmp.parent.mkdir(parents=True, exist_ok=True)
@@ -362,13 +352,13 @@ def events(cmd, cwd, minutes, prompt, noise):
     p.wait()
     timer.cancel()
     if late.is_set():
-        raise Stop(tr(f"{NAME}가 {minutes}분 안에 끝나지 않아 중단했습니다.", f"{NAME} did not finish within {minutes} minutes and was stopped."))
+        raise Stop(tr("{} did not finish within {} minutes and was stopped.", NAME, minutes))
     if p.returncode:
         noise.append(f"exit {p.returncode}")
 
 
 def failed(why):
-    return Stop(tr(f"{NAME} 실행 실패: ", f"{NAME} failed: ") + str(why).strip()[-800:])
+    return Stop(tr("{} failed: {}", NAME, str(why).strip()[-800:]))
 
 
 class Lost(Stop):
@@ -486,7 +476,7 @@ def to_json(cwd, session, threads, rng):
         out = agent(cwd, 10, ask, system=WRITE, effort="medium" if threads else "low", session=session, schema=SCHEMA)
         if out["data"]:
             return out["data"], out["usage"]
-    raise Stop(tr("리뷰 결과를 정리하지 못했습니다. 다시 실행해 주세요.", "The review could not be put in order. Please run it again."))
+    raise Stop(tr("The review could not be put in order. Please run it again."))
 
 
 # ---- GitHub state ----------------------------------------------------------------------------
@@ -494,7 +484,7 @@ def to_json(cwd, session, threads, rng):
 def get_pr(env, repo, n):
     p = json.loads(sh(["gh", "api", f"repos/{repo}/pulls/{n}"], env).stdout)
     if p["state"] != "open":
-        raise Stop(tr(f"{repo} #{n} 는 열려 있지 않습니다 ({'머지됨' if p['merged'] else '닫힘'}).", f"{repo} #{n} is not open ({'merged' if p['merged'] else 'closed'})."))
+        raise Stop(tr("{} #{} is already merged." if p["merged"] else "{} #{} is closed.", repo, n))
     return p
 
 
@@ -577,15 +567,15 @@ def run(repo, n):
     session, level = None, ""
     if files:
         level, minutes = pick_level(lines)
-        what = {"full": tr("PR 전체를 봅니다.", "Reading the whole PR."),
-                "incremental": tr("지난 리뷰 이후 바뀐 부분만 봅니다.", "Reading only what changed since the last review."),
-                "rewritten": tr("커밋 기록이 다시 쓰여서 PR 전체를 처음부터 봅니다.", "The history was rewritten, so reading the whole PR again.")}[mode]
+        what = {"full": tr("Reading the whole PR."),
+                "incremental": tr("Reading only what changed since the last review."),
+                "rewritten": tr("The history was rewritten, so reading the whole PR again.")}[mode]
         emit("files", files=[{"path": p, "lines": c} for p, c in changed], level=level)
         emit("stage", name="review", note=what)
         session = review_code(cwd, minutes, level, start, head, [p for p, _ in changed])
     elif not threads:
-        raise Stop(tr("지난 리뷰 이후 바뀐 코드도, 확인할 이전 지적도 없습니다.", "Nothing changed since the last review, and no earlier finding is open."))
-    emit("stage", name="digest", note=tr(f"이전 지적 {len(threads)}개가 고쳐졌는지도 확인합니다.", f"Also checking which earlier findings were fixed: {len(threads)}.") if threads else "")
+        raise Stop(tr("Nothing changed since the last review, and no earlier finding is open."))
+    emit("stage", name="digest", note=tr("Also checking which earlier findings were fixed: {}.", len(threads)) if threads else "")
     brief = [{"id": t["id"], "path": t["path"], "line": t["line"] or t["originalLine"],
               "comments": [{"by": (c["author"] or {}).get("login"), "body": c["body"]} for c in t["comments"]["nodes"]]} for t in threads]
     result, usage = to_json(cwd, session, brief, rng)
@@ -632,7 +622,7 @@ def post(draft):
     try:
         update_threads(env, repo, n, judged)
     except Stop as e:
-        trouble = tr(f"리뷰는 게시했지만 이전 지적에 답하다가 실패했습니다: {e}", f"The review is posted, but answering the earlier findings failed: {e}")
+        trouble = tr("The review is posted, but answering the earlier findings failed: {}", e)
     settled = not trouble and all(v["verdict"] == "fixed" for _, v in judged)
     may, approved = settled and not draft["mine"] and not any(f["severity"] == "important" for f in findings), False
     if may and not findings and SETTINGS["approve"]:
@@ -640,7 +630,7 @@ def post(draft):
             approve_commit(env, repo, n, sha)
             approved = True
         except Stop as e:
-            trouble = tr(f"리뷰는 게시했지만 승인하지 못했습니다: {e}", f"The review is posted, but it could not be approved: {e}")
+            trouble = tr("The review is posted, but it could not be approved: {}", e)
     emit("review", review={**{k: v for k, v in draft.items() if k not in ("header", "summary", "mine")}, "url": url, "findings": findings,
                            "threads": [known[t["id"]] for t, _ in judged], "approved": approved, "canApprove": may and not approved})
     if trouble:
@@ -650,7 +640,7 @@ def post(draft):
 
 def approve_commit(env, repo, n, sha):
     if get_pr(env, repo, n)["head"]["sha"] != sha:
-        raise Stop(tr("리뷰한 뒤에 새 커밋이 올라왔습니다. 다시 리뷰한 다음 승인해 주세요.", "New commits arrived after the review. Review again before you approve."))
+        raise Stop(tr("New commits arrived after the review. Review again before you approve."))
     api(env, "POST", f"repos/{repo}/pulls/{n}/reviews", {"commit_id": sha, "event": "APPROVE"})
 
 
@@ -663,7 +653,7 @@ def approve(repo, n, sha):
 # ---- talking about a review ------------------------------------------------------------------
 
 TEACHER = f"""You help a developer understand the code behind a review of a GitHub pull request, so that they learn from it.
-Answer in {tr("Korean, in the polite 합니다 style,", "English")} and keep code and identifiers as they are. Start with the direct answer in one or two
+Answer in {LANGUAGES[SETTINGS["language"]] + (", in the polite 합니다 style," if SETTINGS["language"] == "ko" else "")} and keep code and identifiers as they are. Start with the direct answer in one or two
 sentences, then explain how it works underneath. Be brief; they can ask for more. Use plain paragraphs, short lists and fenced code,
 no tables and no headings.
 Look at the code before you say anything about it, name places as path:line, and say so when you could not confirm something.
@@ -731,7 +721,7 @@ def note(req):
               f"Existing topics: {json.dumps(req['topics'], ensure_ascii=False)}")
     out = talk(req, prompt, effort="low", schema=NOTE, fork=True)["data"]
     if not out:
-        raise Stop(tr("대화를 노트로 정리하지 못했습니다. 다시 시도해 주세요.", "The talk could not be turned into a note. Please try again."))
+        raise Stop(tr("The talk could not be turned into a note. Please try again."))
     emit("note", lesson=out)
     emit("done")
 
@@ -764,6 +754,12 @@ def check():
         "claude": {"version": version("claude"), "ready": bool(login.get("loggedIn")), "until": login.get("loginExpiresAt"),
                    "models": ["opus", "sonnet", "haiku", "fable"]},
         "codex": {"version": version("codex"), "ready": out("codex", "login", "status")[0] == 0, "models": models}})
+
+
+def logout(program, account=""):
+    """Of the program itself, so also in the terminal: this app has no login of its own."""
+    sh({"gh": ["gh", "auth", "logout", "--hostname", "github.com", "--user", account], "claude": ["claude", "auth", "logout"], "codex": ["codex", "logout"]}[program], base_env())
+    emit("done")
 
 
 def test():
@@ -840,7 +836,7 @@ def install(version, app):
         sh(["codesign", "--verify", "--deep", "--strict", new], base_env())
         info = lambda a: plistlib.loads((a / "Contents/Info.plist").read_bytes())
         if info(new)["CFBundleIdentifier"] != info(app)["CFBundleIdentifier"] or info(new)["CFBundleShortVersionString"] != version:
-            raise Stop(tr("받은 파일이 이 앱의 새 버전이 아니어서 설치하지 않았습니다.", "What was downloaded is not a new version of this app, so it was not installed."))
+            raise Stop(tr("What was downloaded is not a new version of this app, so it was not installed."))
         old = Path(tmp, "old.app")
         app.rename(old)
         try:
@@ -877,7 +873,7 @@ def inbox(keys):
         data = json.loads(p.stdout)["data"]
         nodes = data["search"]["nodes"]
     except (ValueError, KeyError, TypeError):
-        raise Stop(tr("리뷰 요청을 불러오지 못했습니다: ", "The review requests could not be loaded: ") + (p.stderr + p.stdout).strip()[-300:])
+        raise Stop(tr("The review requests could not be loaded: {}", (p.stderr + p.stdout).strip()[-300:]))
     login = lambda who: (who or {}).get("login", "ghost")
     current = {f"{repo}#{n}": (data.get(f"p{i}") or {}).get("pullRequest") for i, (repo, n) in enumerate(seen)}
     emit("inbox",
@@ -889,7 +885,7 @@ def inbox(keys):
 
 def repo_name(repo):
     if not re.fullmatch(r"[A-Za-z0-9-]+/(?!\.)[A-Za-z0-9._-]+", repo):
-        raise Stop(tr("레포 이름이 올바르지 않습니다.", "That is not owner/repository."))
+        raise Stop(tr("That is not owner/repository."))
     return repo
 
 
@@ -897,11 +893,11 @@ def main(argv):
     alone, with_input = {"repos": repos, "check": check, "test": test, "limits": limits}, {"ask": ask, "note": note, "inbox": inbox, "post": post}
     if len(argv) == 1:
         return alone[argv[0]]() if argv[0] in alone else with_input[argv[0]](json.load(sys.stdin))
-    if argv[0] in ("update", "install"):
-        return {"update": update, "install": install}[argv[0]](*argv[1:])
+    if argv[0] in ("update", "install", "logout"):
+        return {"update": update, "install": install, "logout": logout}[argv[0]](*argv[1:])
     cmd, repo, n = argv[0], repo_name(argv[1].strip()), argv[2].strip().lstrip("#")
     if not re.fullmatch(r"[1-9][0-9]*", n):
-        raise Stop(tr("PR 번호가 올바르지 않습니다.", "That is not a PR number."))
+        raise Stop(tr("That is not a PR number."))
     run(repo, n) if cmd == "run" else approve(repo, n, argv[3])
 
 

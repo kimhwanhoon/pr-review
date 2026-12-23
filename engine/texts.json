@@ -1,0 +1,94 @@
+{
+  "languages": {"en": "English", "ko": "Korean", "ja": "Japanese", "fr": "French", "de": "German", "es": "Spanish"},
+  "posted": {
+    "en": {"first": "Automated review by {}", "again": "Automated re-review by {}", "about": "level: {} · {} files, {} lines · {}",
+      "rewritten": " · history was rewritten, so this covers the whole PR", "none": "No new findings.",
+      "important": "important", "pre_existing": "pre-existing", "nits": "Nits", "outside": "In files this PR does not change",
+      "near": " (about line {}, which this PR does not change)", "scenario": "Failure scenario", "findings": "Findings",
+      "fixed": "Fixed", "still_open": "Still open"},
+    "ko": {"first": "{} 자동 리뷰", "again": "{} 자동 재리뷰", "about": "강도: {} · 파일 {}개, {}줄 · {}",
+      "rewritten": " · 커밋 기록이 다시 쓰여 PR 전체를 봤습니다", "none": "새 지적이 없습니다.",
+      "important": "중요", "pre_existing": "원래 있던 버그", "nits": "가벼운 지적", "outside": "이 PR이 바꾸지 않은 파일",
+      "near": " ({}번 줄에 대한 지적이며, 이 PR이 바꾸지 않은 줄입니다)", "scenario": "문제가 되는 상황", "findings": "지적",
+      "fixed": "해결됨", "still_open": "아직 남음"},
+    "ja": {"first": "{} による自動レビュー", "again": "{} による自動再レビュー", "about": "レベル: {} · {} ファイル、{} 行 · {}",
+      "rewritten": " · コミット履歴が書き換えられたため、PR 全体を確認しました", "none": "新しい指摘はありません。",
+      "important": "重要", "pre_existing": "既存のバグ", "nits": "軽微な指摘", "outside": "この PR が変更していないファイル",
+      "near": " (この PR が変更していない {} 行目についての指摘)", "scenario": "問題が起きる状況", "findings": "指摘",
+      "fixed": "解決済み", "still_open": "未解決"},
+    "fr": {"first": "Revue automatique par {}", "again": "Nouvelle revue automatique par {}", "about": "niveau : {} · {} fichiers, {} lignes · {}",
+      "rewritten": " · l'historique a été réécrit, cette revue couvre donc toute la PR", "none": "Aucune nouvelle remarque.",
+      "important": "important", "pre_existing": "déjà présent", "nits": "Détails", "outside": "Dans des fichiers que cette PR ne modifie pas",
+      "near": " (à propos de la ligne {}, que cette PR ne modifie pas)", "scenario": "Scénario d'échec", "findings": "Remarques",
+      "fixed": "Corrigé", "still_open": "Toujours ouvert"},
+    "de": {"first": "Automatisches Review von {}", "again": "Erneutes automatisches Review von {}", "about": "Stufe: {} · {} Dateien, {} Zeilen · {}",
+      "rewritten": " · der Verlauf wurde umgeschrieben, daher umfasst dies den ganzen PR", "none": "Keine neuen Befunde.",
+      "important": "wichtig", "pre_existing": "schon vorher vorhanden", "nits": "Kleinigkeiten", "outside": "In Dateien, die dieser PR nicht ändert",
+      "near": " (betrifft Zeile {}, die dieser PR nicht ändert)", "scenario": "Fehlerszenario", "findings": "Befunde",
+      "fixed": "Behoben", "still_open": "Noch offen"},
+    "es": {"first": "Revisión automática de {}", "again": "Nueva revisión automática de {}", "about": "nivel: {} · {} archivos, {} líneas · {}",
+      "rewritten": " · se reescribió el historial, así que esto cubre todo el PR", "none": "No hay observaciones nuevas.",
+      "important": "importante", "pre_existing": "ya existía", "nits": "Detalles", "outside": "En archivos que este PR no cambia",
+      "near": " (sobre la línea {}, que este PR no cambia)", "scenario": "Escenario de fallo", "findings": "Observaciones",
+      "fixed": "Corregido", "still_open": "Sigue abierto"}
+  },
+  "messages": {
+    "{} failed: {}": {"ko": "{} 실패: {}", "ja": "{} に失敗しました: {}", "fr": "Échec de {} : {}", "de": "{} ist fehlgeschlagen: {}", "es": "Error en {}: {}"},
+    "{} is not installed.": {"ko": "{} 이(가) 설치되어 있지 않습니다.", "ja": "{} がインストールされていません。", "fr": "{} n'est pas installé.", "de": "{} ist nicht installiert.", "es": "{} no está instalado."},
+    "First time with this repository, so all of it is downloaded. Later reviews start faster.": {
+      "ko": "이 레포는 처음이라 통째로 받습니다. 다음부터는 빠릅니다.",
+      "ja": "このリポジトリは初めてなので、全体をダウンロードします。次回からは速くなります。",
+      "fr": "Premier passage sur ce dépôt : il est téléchargé en entier. Les revues suivantes démarreront plus vite.",
+      "de": "Dieses Repository ist neu und wird ganz geladen. Spätere Reviews starten schneller.",
+      "es": "Es la primera vez con este repositorio, así que se descarga entero. Las próximas revisiones empezarán antes."},
+    "{} did not finish within {} minutes and was stopped.": {
+      "ko": "{}가 {}분 안에 끝나지 않아 중단했습니다.", "ja": "{} が {} 分以内に終わらなかったため、停止しました。",
+      "fr": "{} n'a pas terminé en {} minutes et a été arrêté.", "de": "{} wurde nicht innerhalb von {} Minuten fertig und wurde gestoppt.",
+      "es": "{} no terminó en {} minutos y se detuvo."},
+    "The review could not be put in order. Please run it again.": {
+      "ko": "리뷰 결과를 정리하지 못했습니다. 다시 실행해 주세요.", "ja": "レビュー結果を整理できませんでした。もう一度実行してください。",
+      "fr": "Le résultat de la revue n'a pas pu être mis en forme. Relancez-la.", "de": "Das Ergebnis des Reviews konnte nicht aufbereitet werden. Bitte starte es noch einmal.",
+      "es": "No se pudo ordenar el resultado de la revisión. Vuelve a ejecutarla."},
+    "{} #{} is already merged.": {"ko": "{} #{} 는 이미 머지됐습니다.", "ja": "{} #{} はすでにマージされています。", "fr": "{} #{} est déjà fusionnée.", "de": "{} #{} ist schon gemergt.", "es": "{} #{} ya está fusionado."},
+    "{} #{} is closed.": {"ko": "{} #{} 는 닫혔습니다.", "ja": "{} #{} はクローズされています。", "fr": "{} #{} est fermée.", "de": "{} #{} ist geschlossen.", "es": "{} #{} está cerrado."},
+    "Reading the whole PR.": {"ko": "PR 전체를 봅니다.", "ja": "PR 全体を読んでいます。", "fr": "Lecture de toute la PR.", "de": "Der ganze PR wird gelesen.", "es": "Leyendo todo el PR."},
+    "Reading only what changed since the last review.": {
+      "ko": "지난 리뷰 이후 바뀐 부분만 봅니다.", "ja": "前回のレビュー以降の変更だけを読んでいます。", "fr": "Lecture des seuls changements depuis la dernière revue.",
+      "de": "Nur die Änderungen seit dem letzten Review werden gelesen.", "es": "Leyendo solo lo que cambió desde la última revisión."},
+    "The history was rewritten, so reading the whole PR again.": {
+      "ko": "커밋 기록이 다시 쓰여서 PR 전체를 처음부터 봅니다.", "ja": "コミット履歴が書き換えられたため、PR 全体を読み直しています。",
+      "fr": "L'historique a été réécrit : toute la PR est relue.", "de": "Der Verlauf wurde umgeschrieben, daher wird der ganze PR neu gelesen.",
+      "es": "Se reescribió el historial, así que se lee de nuevo todo el PR."},
+    "Nothing changed since the last review, and no earlier finding is open.": {
+      "ko": "지난 리뷰 이후 바뀐 코드도, 확인할 이전 지적도 없습니다.", "ja": "前回のレビューから変更はなく、未解決の指摘もありません。",
+      "fr": "Rien n'a changé depuis la dernière revue et aucune remarque n'est ouverte.", "de": "Seit dem letzten Review hat sich nichts geändert, und es ist kein früherer Befund offen.",
+      "es": "Nada cambió desde la última revisión y no queda ninguna observación abierta."},
+    "Also checking which earlier findings were fixed: {}.": {
+      "ko": "이전 지적 {}개가 고쳐졌는지도 확인합니다.", "ja": "以前の指摘が直ったかも確認しています: {} 件。", "fr": "Vérification des remarques précédentes : {}.",
+      "de": "Frühere Befunde werden ebenfalls geprüft: {}.", "es": "También se comprueban las observaciones anteriores: {}."},
+    "The review is posted, but answering the earlier findings failed: {}": {
+      "ko": "리뷰는 게시했지만 이전 지적에 답하다가 실패했습니다: {}", "ja": "レビューは投稿しましたが、以前の指摘への返信に失敗しました: {}",
+      "fr": "La revue est publiée, mais la réponse aux remarques précédentes a échoué : {}", "de": "Das Review ist veröffentlicht, aber die Antworten auf frühere Befunde sind fehlgeschlagen: {}",
+      "es": "La revisión está publicada, pero falló la respuesta a las observaciones anteriores: {}"},
+    "The review is posted, but it could not be approved: {}": {
+      "ko": "리뷰는 게시했지만 승인하지 못했습니다: {}", "ja": "レビューは投稿しましたが、承認できませんでした: {}", "fr": "La revue est publiée, mais l'approbation a échoué : {}",
+      "de": "Das Review ist veröffentlicht, aber der PR konnte nicht genehmigt werden: {}", "es": "La revisión está publicada, pero no se pudo aprobar: {}"},
+    "New commits arrived after the review. Review again before you approve.": {
+      "ko": "리뷰한 뒤에 새 커밋이 올라왔습니다. 다시 리뷰한 다음 승인해 주세요.", "ja": "レビュー後に新しいコミットがありました。もう一度レビューしてから承認してください。",
+      "fr": "De nouveaux commits sont arrivés après la revue. Relancez-la avant d'approuver.", "de": "Nach dem Review kamen neue Commits. Prüfe noch einmal, bevor du genehmigst.",
+      "es": "Llegaron commits nuevos después de la revisión. Revisa otra vez antes de aprobar."},
+    "The talk could not be turned into a note. Please try again.": {
+      "ko": "대화를 노트로 정리하지 못했습니다. 다시 시도해 주세요.", "ja": "会話をノートにまとめられませんでした。もう一度お試しください。",
+      "fr": "La conversation n'a pas pu être transformée en note. Réessayez.", "de": "Aus dem Gespräch konnte keine Notiz gemacht werden. Bitte versuche es noch einmal.",
+      "es": "No se pudo convertir la conversación en una nota. Inténtalo de nuevo."},
+    "What was downloaded is not a new version of this app, so it was not installed.": {
+      "ko": "받은 파일이 이 앱의 새 버전이 아니어서 설치하지 않았습니다.", "ja": "ダウンロードしたファイルはこのアプリの新しいバージョンではないため、インストールしませんでした。",
+      "fr": "Le fichier téléchargé n'est pas une nouvelle version de cette app : il n'a pas été installé.", "de": "Die geladene Datei ist keine neue Version dieser App und wurde nicht installiert.",
+      "es": "Lo descargado no es una versión nueva de esta app, así que no se instaló."},
+    "The review requests could not be loaded: {}": {
+      "ko": "리뷰 요청을 불러오지 못했습니다: {}", "ja": "レビュー依頼を読み込めませんでした: {}", "fr": "Impossible de charger les demandes de revue : {}",
+      "de": "Die Review-Anfragen konnten nicht geladen werden: {}", "es": "No se pudieron cargar las solicitudes de revisión: {}"},
+    "That is not owner/repository.": {"ko": "레포 이름이 올바르지 않습니다.", "ja": "リポジトリ名が正しくありません。", "fr": "Ce n'est pas un nom propriétaire/dépôt.", "de": "Das ist kein Besitzer/Repository.", "es": "Eso no es propietario/repositorio."},
+    "That is not a PR number.": {"ko": "PR 번호가 올바르지 않습니다.", "ja": "PR 番号が正しくありません。", "fr": "Ce n'est pas un numéro de PR.", "de": "Das ist keine PR-Nummer.", "es": "Eso no es un número de PR."}
+  }
+}

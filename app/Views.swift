@@ -43,7 +43,9 @@ struct Sidebar: View {
                 Section("게시를 기다리는 초안") {
                     ForEach(drafts) { d in
                         Row(title: d.title, place: "\(short(d.repo)) #\(d.pr)", author: d.author, note: d.key) {
-                            if model.posting.contains(d.key) { ProgressView().controlSize(.mini) } else { Image(systemName: "square.and.pencil").foregroundStyle(Color.pencil).help("게시하기 전에 볼 것") }
+                            if model.posting.contains(d.key) { ProgressView().controlSize(.mini) } else if d.failed != nil {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color.important).help("게시하지 못했습니다")
+                            } else { Image(systemName: "square.and.pencil").foregroundStyle(Color.pencil).help("게시하기 전에 볼 것") }
                         }
                         .tag(d.key)
                     }
@@ -183,6 +185,7 @@ private struct Setup: View {
     private var model: Model { .shared }
     @AppStorage(Setting.agent) private var agent = Agent.claude
     @State private var checking = false
+    @State private var problem: String?
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -204,6 +207,7 @@ private struct Setup: View {
                             Text(what)
                             Text(verbatim: line).monospaced().textSelection(.enabled)
                             Button("복사", systemImage: "doc.on.doc") { copy(line) }.labelStyle(.iconOnly).buttonStyle(.borderless).help("복사")
+                            Button("실행") { problem = inTerminal(line) }.help("터미널에서 실행")
                         }
                     }
                 }
@@ -216,7 +220,9 @@ private struct Setup: View {
                     Button("다른 AI 고르기") { openSettings() }.buttonStyle(.link)
                     if checking { ProgressView().controlSize(.small) }
                 }
+                if let problem { Text(problem).foregroundStyle(Color.important) }
             }
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await model.check(); model.reload() } }
         }
     }
 }
@@ -633,7 +639,7 @@ private struct NoteField: View {
     let key: String
     init(_ key: String) { self.key = key }
     var body: some View {
-        TextField("메모", text: Binding { Model.shared.memos[key, default: ""] } set: { Model.shared.setMemo(key, $0) }, prompt: Text("이 Mac에만 저장됩니다"), axis: .vertical)
+        TextField("메모", text: Binding { Model.shared.memos[key, default: ""] } set: { Model.shared.setMemo(key, $0) }, prompt: Text("GitHub에는 올라가지 않습니다"), axis: .vertical)
             .labelsHidden().lineLimit(4...12)
     }
 }

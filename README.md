@@ -34,7 +34,7 @@ Handing reviews to an AI has a cost too: you stop reading the code. That is why 
 - **Reviews in one step.** Pick a request from the list, or enter a number, `owner/repo#12` or a link. The size of the change sets the effort. Several reviews run at once.
 - **Follows up.** The next run reads only what changed since the last one, replies to its earlier comments and resolves those that were fixed.
 - **Shows you first, if you like.** Reword or leave out anything before it is posted. It can also approve by itself, but only when there is nothing at all to say.
-- **Runs beside your work.** ⌘K to go anywhere, a menu bar item, notifications, light and dark, English and Korean.
+- **Runs beside your work.** ⌘K to go anywhere, a menu bar item, notifications, light and dark, and six languages: English, Korean, Japanese, French, German and Spanish.
 
 <table>
 <tr>
@@ -75,7 +75,7 @@ If something is still missing, the app shows the command for it. Newer versions 
 
 - **The agent only reads.** It runs in its own checkout, without your GitHub token. Only the app's engine writes to GitHub.
 - **Reviews are posted as you.** Turn on *Settings > Review > Show me before posting* to see each one first.
-- **Your code goes to the AI provider you chose**, under your plan or key. The app has no server and collects nothing. Records, talks and notes stay on your Mac.
+- **Your code goes to the AI provider you chose**, under your plan or key. The app has no server and collects nothing. Records, talks and notes stay on your Mac unless you move them to your iCloud Drive in *Settings > Data*. They quote the code they are about.
 - **It can be wrong.** Treat it as a first reader, not as the last one.
 
 ## Under the hood
@@ -102,8 +102,8 @@ scripts/build.sh build    # or into another folder
 There is no Xcode project; the script calls `swiftc`. It also runs the engine's tests and fails if a text has no translation.
 
 ```
-app/       the SwiftUI app and its English texts
-engine/    review.py, which does the work, and its tests
+app/       the SwiftUI app and its translations
+engine/    review.py, which does the work, its texts and its tests
 scripts/   build, release, translation check, icon
 docs/      architecture and pictures
 ```
@@ -112,7 +112,7 @@ docs/      architecture and pictures
 
 - github.com only, not GitHub Enterprise Server
 - Apple silicon and macOS 26 only
-- One Mac, one person: records are not shared or synced
+- One person: records can follow you to another Mac through iCloud Drive, but they are not shared with a team
 
 ## License
 

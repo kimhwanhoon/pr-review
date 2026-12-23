@@ -8,6 +8,9 @@ enum Setting {
     static let appearance = "appearance", notifyDone = "notifyDone", notifyNew = "notifyNew", menuBar = "menuBar"
     static let account = "account", owner = "owner", agent = "agent", comments = "comments", instructions = "instructions", preview = "preview", approve = "approve", atOnce = "atOnce"
     static let medium = "levelMedium", high = "levelHigh", xhigh = "levelXhigh"
+    static let cloud = "cloud"  // records in iCloud Drive
+    /// Code and name, each in its own language
+    static let languages = ["en", "ko", "ja", "fr", "de", "es"].map { ($0, Locale(identifier: $0).localizedString(forLanguageCode: $0)!.capitalized) }
     static func model(_ agent: Agent) -> String { "model-\(agent.rawValue)" }
     static func access(_ agent: Agent) -> String { "access-\(agent.rawValue)" }
 
@@ -18,7 +21,7 @@ enum Setting {
     ]
 
     static var chosen: Agent { Agent(rawValue: UserDefaults.standard.string(forKey: agent) ?? "") ?? .claude }
-    static var language: String { Bundle.main.preferredLocalizations.first == "en" ? "en" : "ko" }
+    static var language: String { Bundle.main.preferredLocalizations.first ?? "en" }
 
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
     /// owner/repo with the releases of this app; empty in a build that has none
@@ -92,6 +95,7 @@ struct SettingsView: View {
         .frame(width: 560, height: 500)
         .tint(.pencil)
         .task { await Model.shared.check() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await Model.shared.check() } }  // back from signing in
     }
 }
 
@@ -115,8 +119,7 @@ private struct General: View {
                 .onChange(of: appearance) { Setting.applyAppearance() }
                 Picker("언어", selection: $language) {
                     Text("시스템 설정 따르기").tag("")
-                    Text(verbatim: "한국어").tag("ko")
-                    Text(verbatim: "English").tag("en")
+                    ForEach(Setting.languages, id: \.0) { Text(verbatim: $1).tag($0) }
                 }
                 .onChange(of: language) {
                     if language.isEmpty { UserDefaults.standard.removeObject(forKey: "AppleLanguages") } else { UserDefaults.standard.set([language], forKey: "AppleLanguages") }
@@ -217,7 +220,12 @@ private struct Access: View {
             }
             .onChange(of: access, initial: true) { stored = !access.isEmpty && Keychain.has(access); secret = ""; result = nil }
             if access.isEmpty {
-                LabeledContent("상태") { Status(tool: tool, ready: tool?.ready == true, yes: until(tool), no: String(localized: "터미널에서 \(agent.signIn) 을 실행하세요")) }
+                LabeledContent("상태") {
+                    Status(tool: tool, ready: tool?.ready == true, yes: until(tool), no: String(localized: "로그인되어 있지 않습니다"))
+                    if tool?.ready == true { SignOut(program: agent.rawValue, name: agent.name) } else if tool?.version.isEmpty == false {
+                        Button("터미널에서 로그인") { result = inTerminal(agent.signIn) }
+                    }
+                }
             } else {
                 HStack {
                     SecureField(agent.secrets.first { $0.variable == access }?.name ?? "", text: $secret, prompt: Text(stored ? "저장되어 있습니다" : "붙여 넣으세요"))
@@ -281,8 +289,7 @@ private struct Reviewing: View {
         Form {
             Section {
                 Picker("GitHub에 쓰는 댓글", selection: $comments) {
-                    Text(verbatim: "English").tag("en")
-                    Text(verbatim: "한국어").tag("ko")
+                    ForEach(Setting.languages, id: \.0) { Text(verbatim: $1).tag($0) }
                 }
             }
             Section {
@@ -319,16 +326,21 @@ private struct GitHub: View {
     @AppStorage(Setting.account) private var account = ""
     @AppStorage(Setting.owner) private var owner = ""
     @State private var typed = ""
+    @State private var problem: String?
 
     var body: some View {
         let tool = model.tools["gh"]
         Form {
             Section {
-                LabeledContent("연결") { Status(tool: tool, ready: tool?.ready == true, yes: "gh \(tool?.version ?? "")", no: String(localized: "터미널에서 gh auth login 을 실행하세요")) }
+                LabeledContent("연결") { Status(tool: tool, ready: tool?.ready == true, yes: "gh \(tool?.version ?? "")", no: String(localized: "로그인되어 있지 않습니다")) }
                 Picker("계정", selection: $account) {
                     if account.isEmpty { Text("고르지 않음").tag("") }
                     ForEach(model.accounts.contains(account) || account.isEmpty ? model.accounts : [account] + model.accounts, id: \.self) { Text(verbatim: $0).tag($0) }
                 }
+                LabeledContent {
+                    Button(model.accounts.isEmpty ? "터미널에서 로그인" : "다른 계정 추가") { problem = inTerminal("gh auth login") }.disabled(tool?.version.isEmpty != false)
+                    if model.accounts.contains(account) { SignOut(program: "gh", name: "GitHub", account: account) }
+                } label: { if let problem { Text(problem).foregroundStyle(Color.important) } }
             } footer: { Text("이 계정으로 리뷰를 게시하고 승인합니다. 터미널에서 gh 계정을 바꿔도 여기는 그대로입니다.") }
             Section {
                 TextField("조직 또는 사용자", text: $typed, prompt: Text("모두")).onSubmit(save).onAppear { typed = owner }.onDisappear(perform: save)
@@ -346,8 +358,33 @@ private struct GitHub: View {
     }
 }
 
+/// Signs the program itself out, which its other users on this Mac notice too, so it asks first.
+private struct SignOut: View {
+    let program: String, name: String
+    var account = ""
+    private var model: Model { .shared }
+    @State private var asking = false
+    @State private var problem: String?
+
+    var body: some View {
+        let next = model.accounts.first { $0 != account }
+        Button("로그아웃") { asking = true }
+            .disabled(!model.active.isEmpty || !model.posting.isEmpty)
+            .confirmationDialog("\(account.isEmpty ? name : "\(name) (\(account))")에서 로그아웃할까요?", isPresented: $asking) {
+                Button("로그아웃", role: .destructive) { Task { problem = await model.signOut(program, account) } }
+            } message: {
+                let others = String(localized: "이 Mac의 터미널과 다른 앱에서도 함께 로그아웃됩니다. 거기서 하던 작업이 끊길 수 있습니다.")
+                Text(program == "gh" && next != nil ? others + "\n" + String(localized: "다음부터 \(next!) 이름으로 게시합니다.") : others)
+            }
+            .alert("로그아웃하지 못했습니다", isPresented: Binding { problem != nil } set: { if !$0 { problem = nil } }) {} message: { Text(problem ?? "") }
+    }
+}
+
 private struct Records: View {
     private var store: Store { .shared }
+    private let cloud = UserDefaults.standard.bool(forKey: Setting.cloud)
+    @State private var moving = false
+    @State private var problem: String?
     @State private var exported: String?
 
     var body: some View {
@@ -355,9 +392,27 @@ private struct Records: View {
             Section {
                 LabeledContent("리뷰 기록", value: String(Model.shared.reviews.count))
                 LabeledContent("공부 노트", value: String(Study.shared.notes.count))
-                LabeledContent("저장한 곳") { Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([Store.folder]) } }
-                if let problem = store.problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.important) }
-            } footer: { Text("모두 이 Mac에만 있습니다.") }
+                LabeledContent("기록을 두는 곳") {
+                    if cloud { Text(verbatim: "iCloud Drive") } else { Text("이 Mac") }
+                    if cloud || Store.hasCloud {
+                        Button(cloud ? "이 Mac으로 옮기기" : "iCloud Drive로 옮기기") { moving = true }.disabled(!Model.shared.active.isEmpty || !Model.shared.posting.isEmpty)
+                    }
+                }
+                .confirmationDialog(cloud ? "이 Mac으로 옮길까요?" : "iCloud Drive로 옮길까요?", isPresented: $moving) {
+                    Button("옮기고 다시 열기") {
+                        problem = store.move(toCloud: !cloud)
+                        if problem == nil { relaunch() }
+                    }
+                } message: {
+                    Text(cloud ? "iCloud Drive에 있는 기록은 그대로 두고 이 Mac으로 복사합니다."
+                        : "기록에는 리뷰한 코드의 일부가 들어 있습니다. 회사 코드라면 개인 iCloud에 두어도 되는지 먼저 확인하세요. 이 Mac에 있던 기록은 휴지통으로 옮깁니다.")
+                }
+                LabeledContent("폴더") { Button("Finder에서 보기") { NSWorkspace.shared.activateFileViewerSelecting([Store.folder]) } }
+                if let problem = problem ?? store.problem { Label(problem, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.important) }
+            } footer: {
+                Text(cloud ? "같은 Apple 계정의 다른 Mac에서도 iCloud Drive를 고르면 함께 볼 수 있습니다. 다른 Mac에서 바뀐 것은 앱을 다시 열 때 보입니다. 설정과 키는 옮기지 않습니다."
+                    : Store.hasCloud ? "모두 이 Mac에만 있습니다." : "모두 이 Mac에만 있습니다. iCloud에 두려면 시스템 설정에서 iCloud Drive를 켜세요.")
+            }
             Section {
                 LabeledContent("노트를 Markdown 파일로 내보내기") { Button("내보내기", action: export).disabled(Study.shared.notes.isEmpty) }
                 if let exported { Text(exported).foregroundStyle(.secondary) }
