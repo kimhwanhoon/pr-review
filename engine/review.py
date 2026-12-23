@@ -277,7 +277,7 @@ def build_review(draft, findings):
         bullet = f"- `{f['path']}:{f['line']}` — {clean(f['body'])}"
         if f["severity"] == "nit":
             nits.append(bullet)
-        elif f["spot"] is None:
+        elif f.get("spot") is None:  # the app leaves out what is null
             outside.append(bullet.replace("—", f"— **{POSTED[f['severity']]}** —", 1))
         else:
             where = "" if f["spot"] == f["line"] else POSTED["near"].format(f["line"])

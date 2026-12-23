@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v5
       # Runs the engine's tests, checks that every text is translated, and builds the app.
       - run: scripts/build.sh build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: PR Review
           path: build

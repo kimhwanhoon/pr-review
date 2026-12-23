@@ -72,6 +72,12 @@ class Post(unittest.TestCase):
         self.assertEqual(sent, ["COMMENT"])
         self.assertEqual(([f["severity"] for f in record["findings"]], record["threads"][0]["verdict"], record["canApprove"]), (["nit"], "still_open", False))
 
+    def test_a_draft_comes_back_from_the_app_without_its_nulls(self):
+        far = finding(body="far away")  # as `run` returns it for a line outside the diff, but without "spot": null
+        review = r.build_review({"sha": "s", "header": "H", "summary": "S"}, [far])
+        self.assertEqual(review["comments"], [])
+        self.assertIn("far away", review["body"])
+
     def test_not_posted_twice(self):
         self.assertEqual(self.post({}, reviewed="f" * 40)[0], [])
         same, other = f"{r.MARK}\nStill open: because", f"{r.MARK}\nStill open: before"
